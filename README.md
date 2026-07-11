@@ -6,7 +6,7 @@
 [![PHP Version](https://img.shields.io/badge/PHP-8.4%2B-777bb4.svg?style=flat-square)](#)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](./LICENSE)
 
-Hibla is a complete, bottom-up asynchronous stack designed exclusively for the modern PHP Fiber era. It provides a highly predictable, fault-tolerant, and memory-safe environment for building high-concurrency CLI applications, background workers, scrapers, and network daemons.
+Hibla is a complete, bottom-up asynchronous stack designed exclusively for the modern PHP Fiber era. It provides a highly predictable, fault-tolerant, and memory-safe environment for building high-concurrency CLI applications, background workers, scrapers, network daemons, and now, HTTP servers.
 
 ---
 
@@ -35,7 +35,7 @@ Performance and correctness are important, but they mean very little if the day-
 
 This is most visible in the areas where PHP developers spend most of their time:
 
-**HTTP.** The `hiblaphp/http-client` is designed to feel immediately familiar. Making a request, streaming a response, handling Server-Sent Events, or wiring up interceptors should read cleanly and require as little boilerplate as possible. There is also a dedicated `hiblaphp/http-client-testing` package so that HTTP interactions in your application are fully simulatable in your test suite without spinning up a real server.
+**HTTP.** The `hiblaphp/http-client` is designed to feel immediately familiar. Making a request, streaming a response, handling Server-Sent Events, or wiring up interceptors should read cleanly and require as little boilerplate as possible. There is also a dedicated `hiblaphp/http-client-testing` package so that HTTP interactions in your application are fully simulatable in your test suite without spinning up a real server. On the server side, `hiblaphp/http-server` gives you a low-level, RFC-compliant HTTP/1.1 engine with no forced routing or middleware opinions, so you can bring your own PSR-7 adapter and framework of choice on top.
 
 **Databases.** Working with SQLite, MySQL, or PostgreSQL should feel as natural and expressive as using the best synchronous frameworks. Hibla provides a fluent, immutable **Query Builder** alongside a robust CLI **Schema Manager** for asynchronous migrations and seeders. Setup is practically frictionless: a single `init` command scaffolds your configurations, and the zero-config SQLite default means you can start querying immediately. Under the hood, you get the absolute guarantee that connection pooling, statement caching, and out-of-band query cancellation are all managed at the driver level. You never have to manually acquire connections, kill orphaned queries, or sanitize state between requests and Hibla handles all of that quietly in the background.
 
@@ -84,6 +84,7 @@ This `hiblaphp/hibla` meta-package requires the entire stack, allowing you to in
 | [`hiblaphp/dns`](https://github.com/hiblaphp/dns) | Non-blocking DNS resolution with caching, retry pipelines, and TCP fallback. |
 | [`hiblaphp/http-client`](https://github.com/hiblaphp/http-client) | Fluent HTTP client with Server-Sent Events (SSE), streaming, interceptors, and robust proxy support. |
 | [`hiblaphp/http-client-testing`](https://github.com/hiblaphp/http-client-testing) | Full HTTP request simulation framework for Pest/PHPUnit. |
+| [`hiblaphp/http-server`](https://github.com/hiblaphp/http-server) | Fiber-native, clustered HTTP/1.1 server. A low-level, unopinionated protocol engine with no forced routing or middleware, built for framework builders to bring their own adapters on top of. |
 
 ### Database & State
 
@@ -187,7 +188,7 @@ $pool->shutdown();
 
 ---
 
-## Performance & The Road to an HTTP Server
+## Performance & The HTTP Server
 
 Because Hibla uses `SO_REUSEPORT` combined with Erlang-style `Parallel` worker pools, the OS kernel natively load-balances incoming TCP connections across all available CPU cores.
 
@@ -239,7 +240,7 @@ for ($i = 0; $i < $poolSize; $i++) {
 
 This benchmark is a raw TCP socket returning a hardcoded string. It bypasses proper HTTP header parsing, chunked encoding validation, PSR-7 object hydration, and routing logic.
 
-This benchmark was run to prove one thing: **the base engine has virtually zero overhead.** The Event Loop and the IPC (Inter-Process Communication) layer are rock-solid. When the official `hiblaphp/http-server` lands in Phase 2, the RPS will naturally be lower due to the demands of strict HTTP protocol compliance, but the starting point is an incredibly fast, non-blocking foundation.
+This benchmark was run to prove one thing: **the base engine has virtually zero overhead.** The Event Loop and the IPC (Inter-Process Communication) layer are rock-solid. `hiblaphp/http-server` is now released and built directly on top of this same engine, so real-world RPS reflects the added cost of strict HTTP protocol compliance, but the starting point remains an incredibly fast, non-blocking foundation.
 
 ---
 
@@ -259,14 +260,18 @@ All core database components and non-blocking drivers are fully complete, integr
 *   **Schema & Lifecycle Manager (`hiblaphp/schema-manager`)**: Fully-featured CLI lifecycle tooling supporting async migrations, seeders, index preservation, and native schema squashing (`schema:dump`).
 *   **Unified Meta-Package (`hiblaphp/database`)**: Aggregates the query engine and schema CLI into a single, zero-config entry point using all the available non-blocking database drivers.
 
-### Phase 2: High-Performance Web Server (Active Development)
+### Phase 2: High-Performance Web Server (Completed & Released)
 
-*   **`hiblaphp/http-server`**: A Fiber-native web server built directly on the Hibla Socket and Event Loop engine. It will natively serve HTTP/1.1 and HTTP/2 traffic with multi-core process clustering (SO_REUSEPORT) without relying on traditional PHP SAPI bottlenecks.
+*   **`hiblaphp/http-server`**: A Fiber-native web server built directly on the Hibla Socket and Event Loop engine, now released in beta. It serves HTTP/1.1 with multi-core process clustering (`SO_REUSEPORT`) without relying on traditional PHP SAPI bottlenecks. It's deliberately low-level and unopinionated: no built-in router, no forced middleware pipeline, no PSR-7 mapping, so you can wire up your own PSR-7 adapter and use it with frameworks like Slim, or build directly against the raw engine. Native HTTP/2 support is planned for a future release.
 
-### Phase 3: Cache, Key-Value & Communication (On the Horizon)
+### Phase 3: Cache, Key-Value & Communication (Active Development)
 
 *   **`hiblaphp/redis`**: A pure-PHP, non-blocking Redis client implementing the RESP3 protocol over the Hibla socket layer. It will support connection pooling, pipelining, Pub/Sub channels as async event emitters, and full `CancellationToken` propagation, bringing the same structured concurrency guarantees already found in `hiblaphp/mysql` to Redis workflows.
 *   **`hiblaphp/websocket`**: A full-duplex, Fiber-native WebSocket implementation (RFC 6455) covering both client and server roles. The server side will integrate directly with `hiblaphp/http-server` for seamless HTTP-to-WebSocket upgrade handling, while the client will be built on top of `hiblaphp/http-client` and `hiblaphp/socket`. Planned features include per-message compression (RFC 7692), configurable frame fragmentation, automatic ping/pong heartbeating, and first-class `CancellationToken` support for graceful teardown.
+
+### Phase 4: The Web Framework (Planned)
+
+*   A fully-fledged web framework built on top of the complete Hibla stack (HTTP server, WebSocket, Redis, and the database layer), bringing everything together into a cohesive, batteries-included application layer.
 
 ---
 
